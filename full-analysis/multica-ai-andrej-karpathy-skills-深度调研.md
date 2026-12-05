@@ -1,111 +1,174 @@
-# 🔬 multica-ai/andrej-karpathy-skills - 全方位深度调研
+# 🔬 multica-ai/andrej-karpathy-skills — 全方位深度调研
 
-> 调研日期：2026-08-23 | Stars：⭐ 205,207 | 语言：无（单文件 `CLAUDE.md`）| 协议：**无 LICENSE（未声明）** | 默认分支：main
+> 调研日期：2026-12-06｜Stars：⭐ 238,735｜Forks：23,706｜Open Issues：139｜订阅：1,329
+> 语言：纯 Markdown（无运行时代码）｜协议：**CLAUDE.md 无 LICENSE 声明；SKILL.md frontmatter 标 `license: MIT`**（口径不一）
+> 创建：2026-01-27｜最后推送：2026-04-20｜默认分支：main
+
+---
 
 ## 📌 一句话定位
-把 Andrej Karpathy 对「LLM 写代码常见坑」的观察，浓缩成一份 **单文件 `CLAUDE.md` 行为准则**——不写代码、不造工具，只定义「Agent 该怎么像个 senior 工程师一样写代码」，靠 Karpathy 的个人号召力成为 2026 年星标增速最猛的「提示词即项目」现象级仓库。
 
-## ⭐ 项目亮点
-- **极致的「少即是多」**：整个仓库就是**一个 `CLAUDE.md` 文件**（约 200 行），零依赖、零构建、零运行时——却拿下 205K⭐，是「内容资产 > 软件资产」的极端案例。
-- **源自一线观察**：每条准则对应一个 LLM 编码的真实失败模式（假设、过度抽象、顺手改无关代码、无验证闭环），不是空泛的「写得好一点」。
-- **即插即用**：放进任意项目的 `CLAUDE.md`，Claude Code / Codex / Cursor 等支持该约定的 Agent 立即继承这些约束，**跨 harness 可移植**。
-- **显式 Tradeoff 声明**：文件开头就写明「这些准则偏向谨慎而非速度，简单任务请用判断力」——诚实标注适用边界。
+把 Andrej Karpathy 对"LLM 写代码常见坑"的观察浓缩成一组**行为准则文本资产**——现已从"单个 CLAUDE.md"演进为跨 Claude Code / Cursor / Agent Skills 的多入口分发包（四条原则 + 三份需同步的载体），靠 Karpathy 个人号召力成为 2026 年星标增速最猛的"提示词即项目"现象级仓库（238K⭐）。
+
+---
+
+## ⭐ 项目亮点（差异化）
+
+1. **极致的"少即是多"**：核心内容仍是约 70 行的四条原则，零依赖、零构建——却在半年内涨到 238K⭐，是"内容资产 > 软件资产"的极端案例。
+2. **框架式约束而非禁令清单**：四条原则给的是"决策时的优先次序"，不是"不准做什么"的 enumeration——腾讯云/CSDN 分析认为这正是它比 200 行禁令式 CLAUDE.md 更有效的原因（"principle 的复用性远高于 blacklist"）。
+3. **多入口分发（旧稿漏掉的关键演进）**：`CLAUDE.md`（Claude Code 项目指令）、`.cursor/rules/karpathy-guidelines.mdc`（Cursor `alwaysApply: true`）、`skills/karpathy-guidelines/SKILL.md`（Agent Skills / `~/.cursor/skills`）、`.claude-plugin/marketplace.json`（插件市场）——同一份内容四种加载方式。
+4. **跨工具覆盖**：Claude Code、Cursor、Codex、Gemini 均有对应指令文件约定； Issue 区正在推进 Copilot、OpenClaw、Korean/Japanese/Hindi/zh-CN 翻译与 npx 安装。
+5. **显式 Tradeoff 声明**：文件开头写明"bias toward caution over speed. For trivial tasks, use judgment"——诚实标注适用边界，是准则类资产应有的自觉。
+
+---
 
 ## 🏗️ 项目架构全景
-### 目录结构与设计哲学
-没有传统架构。仓库 = 1 个 `CLAUDE.md` + 可能的 README。它的「架构」是**准则的分层结构**：
+
+### 目录结构（2026-12 实测，非"单文件"）
 
 ```
 multica-ai/andrej-karpathy-skills/
-└── CLAUDE.md
-    ├── 0. Tradeoff 声明（谨慎 vs 速度）
-    ├── 1. Think Before Coding      # 别假设、别藏困惑、亮出权衡
-    ├── 2. Simplicity First        # 最小代码、不臆测、不堆抽象
-    ├── 3. Surgical Changes        # 只动必须的、清自己的垃圾
-    └── 4. Goal-Driven Execution   # 把任务变成可验证目标、循环到通过
+├── CLAUDE.md                          # Claude Code 项目指令（四条原则主体）
+├── CURSOR.md                          # Cursor 使用说明 +  contributor 同步义务
+├── EXAMPLES.md / README.md / README.zh.md
+├── .cursor/rules/karpathy-guidelines.mdc   # Cursor 规则（alwaysApply: true）
+├── .claude-plugin/
+│   ├── plugin.json
+│   └── marketplace.json               # 插件市场元数据（owner: forrestchang）
+└── skills/karpathy-guidelines/SKILL.md     # Agent Skill（frontmatter: name/description/license）
 ```
 
-设计哲学：**把「资深工程师的直觉」外化为可执行的指令集**。它不试图教 Agent 领域知识，只约束「行为纪律」——这正是它能跨项目、跨模型生效的原因。
+### 设计哲学
 
-### 技术栈
-- 纯 Markdown，依赖 Agent 对 `CLAUDE.md` 约定的读取机制（Claude Code 读 `CLAUDE.md`、Codex 读 `AGENTS.md`、Gemini 读 `GEMINI.md`，语义等价）。
-- 无构建、无测试、无 CI。
+"把资深工程师的直觉外化为可执行的指令集"。它不教领域知识，只约束行为纪律——这是它能跨项目、跨 harness 生效的原因。四条原则：**Think Before Coding**（先亮假设/权衡）、**Simplicity First**（最小代码、拒绝臆测性抽象）、**Surgical Changes**（只动必须动的、只清自己造的垃圾）、**Goal-Driven Execution**（把任务变成可验证目标，循环到通过）。
+
+### 许可口径矛盾（需读者自行留意）
+
+- 仓库根 `CLAUDE.md` 无 LICENSE 声明，GitHub API `license: null`；
+- 但 `skills/karpathy-guidelines/SKILL.md` frontmatter 写 `license: MIT`；
+- 腾讯云/CSDN 文章引用的是旧仓库地址 `forrestchang/andrej-karpathy-skills`（marketplace.json 的 owner 也仍是 forrestchang），而当前主仓在 `multica-ai/` 下——引用时须核对来源版本。
+
+---
 
 ## 💡 应用场景与启发（重点章节）
+
 ### 典型使用场景
-- **给任意 Agent 项目套一层「资深工程师纪律」**：把该 `CLAUDE.md` 内容合并进你项目的 `CLAUDE.md`，立刻获得「先想后写 / 最小改动 / 可验证」的基线约束。
-- **新人 Agent 配置模板**：团队不想从零写 `CLAUDE.md` 时，以它为起点再叠加项目专属约定。
+
+- **给任意 Agent 项目套"资深工程师纪律"**：把 `CLAUDE.md` 合并进项目指令，立刻获得"先想后写 / 最小改动 / 可验证"基线。
+- **Cursor 用户**：直接复制 `.cursor/rules/karpathy-guidelines.mdc`（仓库内已 `alwaysApply: true`）；注意 Cursor 默认**不读** `CLAUDE.md` 和 `.claude-plugin/`。
+- **Agent Skill 用户**：安装 `skills/karpathy-guidelines/SKILL.md` 到 `~/.cursor/skills` 或对应 skills 目录，由 harness 语义匹配后按需加载。
 
 ### 可借鉴的解决方案模式
-1. **行为准则 > 流程脚本**：与其写一堆 lint/hook 去堵 Agent 的坏行为，不如先定义一份「思考纪律」——前者治标、后者治本（且跨工具生效）。
-2. **Tradeoff 前置声明**：任何「准则类」资产都应像它一样先说清「什么时候不该用」，避免被滥用成过度保守。
-3. **单文件资产也能成现象级项目**：在 Agent 时代，「一份好提示词 / 好约定」的传播价值可能超过一个完整软件——值得重新评估「什么算一个值得做的开源项目」。
+
+1. **"准则类资产"要设计同步协议**：仓库要求改四条原则时**必须手动同步 `CLAUDE.md`、`.cursor/rules/`、SKILL.md 三份**——GitCode 实战文章记录的正是"只改一份导致 Claude 用户与 Cursor 用户看到两套准则、产出风格分叉"的坑。做多入口分发时，要么自动化生成、要么把同步写进 contributor 规约。
+2. **description 写太宽 = 无条件常驻**：SKILL.md frontmatter 的 description 含"Use when writing, reviewing, or refactoring code"，几乎覆盖所有代码任务——技能被无条件注入上下文，与"按需加载"理念相悖，可能稀释注意力。这是写 Skill 时的反面教材。
+3. **权威感反噬**：技能文件一旦加载，模型会当最高优先级指令执行，哪怕与用户当前意图冲突。需要显式加"用户要求与技能冲突时以用户要求为准"的兜底——**这份仓库的四条原则里没有这条**。
+4. **行为框架 > 行为清单**：框架给判断依据（新情况也能选），禁令只覆盖见过的情形；把 CLAUDE.md 分成"通用行为框架（短）+ 项目特定约束（按需）"两部分。
 
 ### 同类需求的可参考思路
-- 想做「团队编码规范即 Agent 上下文」，直接以该文件为骨架，叠加你们的技术栈约定（目录布局、验证方式、禁止触碰项），比从零写高效得多。
+
+- 想做"团队编码规范即 Agent 上下文"：以四条原则为骨架叠加技术栈约定，比从零写高效；
+- 想做"提示词即开源项目"：它证明了一件事——在 Agent 时代，一份好约定的传播价值可能超过完整软件；但也要准备好应对"没有护城河、易被复制"的现实。
+
+---
 
 ## 🧠 核心源码解读（克制代码量）
-仓库本质是文本。以下为 `CLAUDE.md` 真实摘录的**代表性准则骨架**（非代码，是 Agent 指令）：
+
+> 仓库本质是文本资产，所谓"源码"就是指令本身。以下为 `CLAUDE.md` 与 `SKILL.md` 的真实骨架（非代码）。
+
+### 1. 四条原则的可操作判据（`CLAUDE.md`）
 
 ```markdown
-## 1. Think Before Coding
-- State your assumptions explicitly. If uncertain, ask.
-- If multiple interpretations exist, present them - don't pick silently.
 ## 2. Simplicity First
 - No features beyond what was asked.
 - No abstractions for single-use code.
 - If you write 200 lines and it could be 50, rewrite it.
+Ask yourself: "Would a senior engineer say this is overcomplicated?"
+
 ## 3. Surgical Changes
 - Don't "improve" adjacent code, comments, or formatting.
 - Every changed line should trace directly to the user's request.
-## 4. Goal-Driven Execution
-- "Fix the bug" → "Write a test that reproduces it, then make it pass"
 ```
 
-每条都带**可操作的判据**（如「写 200 行但能 50 行写完就重写」），而不是「保持简洁」这种空话——这是它能真正改变 Agent 行为的关键。
+每条都带**可操作判据**（"200 行能 50 行写完就重写"），而非"保持简洁"空话——这是它真正能改变 Agent 行为的关键。
+
+### 2. Skill 分发的 frontmatter（`skills/karpathy-guidelines/SKILL.md`）
+
+```yaml
+---
+name: karpathy-guidelines
+description: Behavioral guidelines to reduce common LLM coding mistakes.
+  Use when writing, reviewing, or refactoring code to avoid overcomplication,
+  make surgical changes, surface assumptions, and define verifiable success criteria.
+license: MIT
+---
+```
+
+`description` 即触发条件——这里的问题正是它过宽（见"启发"第 2 点）。
+
+### 3. Cursor 的同步义务（`CURSOR.md` contributor 章节）
+
+> "When you change the four principles, keep **CLAUDE.md** and **.cursor/rules/karpathy-guidelines.mdc** in sync. If the published skill/plugin text should match, update **skills/karpathy-guidelines/SKILL.md** as well."
+
+三份文件手动同步——这是"无构建步骤的文本项目"最典型的工程债。
+
+### 4. 一手 Issue：扩展提案与持续本地化（GitHub Issue）
+
+- **#110**（open）："Add architecture and code-level discipline guidelines"——提议扩到六条原则，新增 Architecture & Boundaries（层规则、体积预算、边界契约、12 项自检）与 Code-Level Discipline（命名/注释/错误处理/日志/类型卫生/异步/依赖审批/数据库迁移）。**这是项目未来路线图的一手线索**。
+- #125（closed）"expand support for wider AI agent ecosystem"、#97（closed）"add codex support"、#104/#25（skill description 可发现性）、#124/#142/#109/#175/#89（韩/日/多语言/印地/zh-CN 翻译）、#84（npx 安装）、#99（OpenClaw 适配）——贡献几乎全在"分发适配"而非"内容本身"。
+
+---
 
 ## 🌐 全网口碑画像
-来源：GitHub Trending 长期高位（2026-08 多次进入 Trending 前三）、社区转发、与 mattpocock/skills / affaan-m/ECC 的对照讨论。
 
-### 好评共识
-- **「一份文件顶半个 engineering manager」**：开发者普遍反馈套用后 Agent 的「手贱改无关代码」「不写测试就声称完成」显著减少。
-- **Karpathy 信任背书 + 极低成本**：复制粘贴即用，零门槛，星标暴涨主要源于此。
-- 被视为 `CLAUDE.md` 约定范式的「标准答案」之一，与 mattpocock/skills、obra/superpowers 并列被频繁引用。
+来源（均为可点击真实链接）：
 
-### 差评 / 边界共识
-- **偏向保守**：作者自己声明「bias toward caution over speed」， trivial 任务会拖慢——社区共识是「简单活儿要懂得关掉它」。
-- **不是银弹**：它约束行为，但不提供领域知识；复杂项目仍需自己的 `AGENTS.md` 补充架构上下文。
-- **无 LICENSE**：未声明许可，企业大规模内嵌需注意合规（个人使用无碍）。
+- **GitCode 博客《我把 Karpathy 技能包塞进团队仓库，一周后同事集体吐槽：复盘四个落地坑》**——一手落地经验：①Cursor 默认不读 CLAUDE.md，需单独复制 `.mdc`；②改规则只改一份导致两套行为准则、评审会互相指责；③SKILL.md description 过宽导致无条件常驻、上下文污染；④缺"用户要求优先"兜底、AI 拿准则抬杠。
+  https://blog.gitcode.com/c5bd25bf77eee5cf03683b6529a143e5.html
+- **腾讯云《15 万 star，四条规则让社区炸锅，准确率从 41% 升到 89%》**——深度分析框架 vs 禁令的本质差异、上下文稀释效应（引用 Jaroslawicz 2025 研究"指令数量翻倍，合规率减半"）、自审三问（是否超 80 行 / 是禁令还是决策 / 能否用 Hooks 强制）。
+  https://cloud.tencent.com/developer/article/2676404
+- **CSDN DevPress / MCP 技术社区**：同源深度报道 + 两周实测体验——"歧义确认频率提高、diff 干净很多、任务完成更可信"；指出"用架构语言说：禁令是 blacklist，框架是 principle"。
+  https://devpress.csdn.net/awstech/6a46649e10ee7a33f286714e.html
+  https://mcp.csdn.net/6a423121662f9a54cb859658.html
+- **CSDN 博客 FAQ**：确认"规则内容适用于任何有 context 文件机制的工具"、"整体 copy 跑两周再微调"、"简单任务可在 prompt 加'直接执行不需确认'跳过 Think Before Coding 的往返"。
+  https://blog.csdn.net/qq_14855971/article/details/161465290
+- **一手 Issue（抓取自 GitHub）**：#124/#142/#109/#175/#89 多语言翻译需求拥挤，#110 六原则扩展提案 open——说明社区重心已从"要不要用"转向"如何分发到本地化生态"。
 
-## ⚔️ 竞品对比
-| 项目 | 形态 | 定位 | 星标(约) |
-|------|------|------|---------|
-| **multica-ai/andrej-karpathy-skills** | 单 `CLAUDE.md` | 行为纪律准则（谨慎优先） | 205K |
-| mattpocock/skills | 多文件技能集 | 日常 Claude Code 工作流开源 | 231K |
-| affaan-m/ECC | 多组件 harness | Agent 性能优化系统 | 242K |
-| obra/superpowers | 方法论 + 子 Agent | 软件开发方法论框架 | 276K |
-| anthropics/skills | 官方技能集 | Anthropic 官方技能 | 165K |
-| google/skills | 官方技能集 | Google 官方一键安装 | 16K |
+---
 
-**选择建议**：要「一份文件立刻让 Agent 变稳重」→ Karpathy 这份；要「日常可复用的工作流技能」→ mattpocock；要「整套 harness 优化系统」→ ECC / superpowers。三者互补而非互斥，很多团队同时用。
+## ⚔️ 竞品对比 + 核心研判
 
-## 🎯 核心研判
-### 优势
-- 极致的低门槛 + 高杠杆：一份文件改变 Agent 全局行为，跨工具生效。
-- Karpathy 个人品牌带来罕见传播力，已成为 `CLAUDE.md` 范式的参考实现。
+| 项目 | 形态 | 定位 | Stars(约) |
+|---|---|---|---|
+| **andrej-karpathy-skills** | 4 入口文本（CLAUDE.md/.mdc/SKILL.md/marketplace） | 行为纪律准则（谨慎优先） | 239K |
+| anthropics/skills | 18 技能 + marketplace | 官方技能目录 | 166K |
+| mattpocock/skills | 多文件技能集 | 日常 workflow 开源 | 339K+ |
+| obra/superpowers | 方法论 + 子 Agent | 软件开发方法论框架 | 333K |
+| addyosmani/agent-skills | 24 技能 | 全生命周期工程技能集 | 77K |
 
-### 风险
-- **保守倾向**： trivial 任务需人工判断是否启用。
-- **无 LICENSE**：企业合规需注意。
-- **不提供领域知识**：复杂项目必须自行补充上下文，单靠它不够。
+**选择建议**：要"一份文件立刻让 Agent 变稳重"→ 这份；要"可复用工作流技能"→ mattpocock；要"整套 harness 方法论"→ superpowers；要"官方技能契约范本"→ anthropics/skills。四者互补。
 
-### 适用 / 不适用
-- ✅ 任何用 `CLAUDE.md`/`AGENTS.md` 约定的 Agent 项目，作为行为基线。
-- ❌ 期望它「懂你的业务架构」或「替代领域专属约定」→ 不够，需叠加。
+**核心研判**
 
-### 趋势
-稳定现象级。它标志着「提示词 / 约定即开源项目」成为 2026 新品类，后续同类（skills 合集、CLAUDE.md 模板）会持续涌现。
+- ✅ **价值**：四条原则是"克制类"准则的高质量参考实现；框架式写法 + 可操作判据 + Tradeoff 前置，值得任何团队直接借用为基线。
+- ⚠️ **工程债**：三份载体手动同步、description 过宽导致常驻、无冲突兜底规则、许可口径不一（无 LICENSE vs SKILL.md 的 MIT）——都是"文本项目"在规模化分发时的典型问题。
+- ⚠️ **护城河近乎为零**：内容可被任意复制，Issue 贡献集中在翻译/适配，长期留存取决于 Karpathy 个人品牌与生态惯性。
+- 💡 **趋势**：它标志着"提示词/约定即开源项目"成为新品类；后续同类会持续涌现，但真正的竞争点在"分发工程"（多 harness 同步、可发现性、上下文成本），而非原则文本本身。
+
+---
 
 ## 📂 关键文件路径速查
-- `CLAUDE.md` — 唯一核心文件（行为准则全集，约 200 行）
-- 兼容读取约定：Claude Code(`CLAUDE.md`) / Codex(`AGENTS.md`) / Gemini(`GEMINI.md`)
+
+| 路径 | 作用 |
+|---|---|
+| `CLAUDE.md` | 四条原则主体（Claude Code 项目指令） |
+| `.cursor/rules/karpathy-guidelines.mdc` | Cursor 规则（`alwaysApply: true`） |
+| `skills/karpathy-guidelines/SKILL.md` | Agent Skill（含触发 description、MIT 标注） |
+| `.claude-plugin/marketplace.json` / `plugin.json` | 插件市场分发（owner: forrestchang） |
+| `CURSOR.md` | 跨工具使用说明 + 三文件同步义务 |
+| `EXAMPLES.md` / `README.zh.md` | 示例与本地化 |
+| Issue #110 / #125 / #97 | 六原则扩展路线图 / 生态适配 / Codex 支持 |
+
+---
+
+*本报告基于 2026-12-06 实时抓取的仓库树（13 文件）、CLAUDE.md/SKILL.md/CURSOR.md/marketplace.json 全文、Issue 排序列表与 5 类第三方来源重写；核心修正是确认旧稿"整个仓库就是一个 CLAUDE.md 文件"已过时（现为四入口分发），并补齐旧稿全缺的真实口碑外链、一手 Issue 与工程债批评。全程未执行任何仓库代码。*
