@@ -1,134 +1,161 @@
 # 🔬 supabase/supabase — 全方位深度调研
 
-> 调研日期：2026-09-01 ｜ 星标：108,651 ⭐ ｜ Fork：13,685 ｜ 语言：TypeScript（含大量 Go/Elixir/Rust 服务）｜ 协议：Apache-2.0 ｜ 默认分支：master ｜ 实时状态：极活跃（pushed 2026-08-31）
+> 调研日期：2026-12-12 ｜ 星标：115,976 ⭐（旧稿 108,651，已过时）｜ Fork：15,182 ｜ 协议：Apache-2.0 ｜ 默认分支：master ｜ 实时状态：极活跃（pushed 2026-12-11）｜ Open Issues：1,497
+>
+> ⚠️ **本次为全文重写旧账（#337）**：旧稿（2026-09-01）把网关写成 Kong、源码章节只用 YAML/SQL/SDK 调用示例，口碑是自述三段式。而 2026 年 8 月 Supabase 做了一次**自托管 breaking change——默认 API 网关从 Kong 换成 Envoy**，并配套引入非对称 API key；这是旧稿完全遗漏的架构主线。本稿以真实 compose 文件、官方 changelog 与第三方深度拆解重建。
 
-## 📌 项目定位
+## 📌 一句话定位
 
-`supabase/supabase` 是 **"开源的 Firebase 替代"——以 Postgres 为唯一真相源的后端开发平台**。它不重新发明数据库，而是把 Postgres 之上的 Auth、REST、Realtime、Storage、Edge Functions、向量检索全部用开源组件"组装"成一个开箱即用的后端，并配一个 Next.js  dashboard（Studio）。
+**"Postgres 开发平台"——把 Firebase 的体验用企业级开源组件在 Postgres 之上拼装出来**。它不是数据库（一行数据库内核代码都没有），而是**一套围绕 Postgres 的服务体系 + 一个统一控制面**：Auth、REST、Realtime、Storage、Edge Functions、向量检索各自是独立开源项目，通过网关串起来，共享同一份 Postgres，配一个 Next.js Studio（dashboard）。护城河是"你永远拥有底层 Postgres，随时能裸奔跑路"。
 
-> 核心判断：Supabase 的本质不是"一个产品"，而是**一套围绕 Postgres 的后端服务体系 + 一个统一控制面**。它的护城河是"你永远拥有底层 Postgres，随时可以裸奔跑路"，而不是把数据锁进私有存储。
+## ⭐ 项目亮点（差异化，README 之外）
 
-## 🏆 项目亮点（差异化）
+1. **默认网关已从 Kong 换成 Envoy（2026-08-09 生效）**：保留 `kong` 网络别名做兼容，但服务名变成 `api-gw`、容器变成 `supabase-envoy`，Envoy 把 `sb_publishable_*`/`sb_secret_*` 不透明 key 翻译成内部 JWT。官方给出的理由直白——Kong 开源线基本停更（3.10 起去掉免费模式），继续用有安全/合规风险。
+2. **API key 体系升级为非对称**：compose 里同时出现 `ANON_KEY`/`SERVICE_ROLE_KEY`（旧 JWT）与 `SUPABASE_PUBLISHABLE_KEY`/`SUPABASE_SECRET_KEY`（新）+ `*_ASYMMETRIC` 开关。旧稿"anon/service_role 两把对称 JWT"的描述已不完整。
+3. **`/kb` 知识库：为 LLM 爬虫设计的内容层**：新增的 Astro 应用（`apps/kb`），每个页面构建时导出纯 `.md`，带 `Accept: text/markdown` 请求直接返回 Markdown；并明确划分 `/kb`（应用决策/跨栈经验）与 `/docs`（产品真相）的边界。这是"文档即 Agent 可消费数据"的早期落地。
+4. **AI 权限策略生成器写进产品**：`packages/ai-commands` 里的 `chatRlsPolicy` 用对话生成 RLS 策略（流式函数只能在 Edge runtime 跑，走 `ai-commands/edge` 子路径）——把"最容易写错的权限策略"交给 LLM 补，比任何 AI 战略口号都实在。
+5. **一个反直觉事实**：108K→116K star 的仓库里**没有数据库代码**；真正的价值在"服务编排 + 控制面 + RLS 权限模型"这层胶水与治理。
 
-1. **Postgres 是唯一真相源**：所有能力（Auth/REST/Realtime/Storage/向量）都直接读写同一份 Postgres，没有独立的状态孤岛，迁移/备份/SQL 都标准化。
-2. **开源组件拼装，而非黑盒**：GoTrue（Auth）、PostgREST（REST）、Realtime（Elixir）、Storage API（S3 兼容）、Kong（网关）、pg-meta（管理）、Supavisor（连接池）——每个都能单独理解、单独替换。
-3. **行级安全（RLS）即权限模型**：权限直接写进 Postgres 的 RLS 策略，数据库层兜底，而不是在应用层各自实现，安全边界清晰。
-4. **AI / 向量原生**：pgvector + embeddings + `ai-commands`，把"语义检索/向量库"做成 Postgres 的一等能力，AI 应用零额外基础设施。
-5. **自托管与云等价**：`docker/docker-compose.yml` 一键拉起完整栈，本地开发环境和云端架构一致，没有"云上魔法"。
+## 🏗️ 核心架构全景
 
-## 🏗️ 核心架构（克制版）
-
-这是典型的 **"控制面仓库 + 多服务后端"**：本仓库主要是 Studio（dashboard）、docker 自托管栈、以及若干前端/工具 packages；核心客户端 SDK（`supabase-js`、`auth-js`/`gotrue`、`realtime-js`、`storage-js`、`postgrest-js`）在独立仓库，但都通过本仓库的 Studio 与 docker 栈串起来。
-
-`docker/docker-compose.yml` 暴露的真实服务矩阵（**这是 Supabase 架构最该记住的一张图**）：
+本仓库是**控制面 + 自托管编排仓**，核心服务大多在独立仓库（`supabase/auth`、`realtime`、`storage`、`postgres-meta`…）。当前 `docker/docker-compose.yml` 的真实服务矩阵（12 个服务）：
 
 ```
-            ┌─────────────────────────────────────────┐
-   浏览器 → │ Kong (api-gw)  统一入口 / 路由 / 限流      │
-            └──────┬────────┬────────┬────────┬────────┘
-                   │        │        │        │
-                ┌──▼──┐  ┌──▼───┐ ┌──▼────┐ ┌─▼──────┐
-                │auth │  │ rest │ │realtime│ │storage │   ← 全部读写同一 Postgres
-                │GoTrue│ │Postg-│ │(Elixir)│ │(S3兼容)│
-                └─────┘  │REST │ └────────┘ └────────┘
-                         └──┬───┘
-                    ┌───────▼────────┐   ┌──────────┐  ┌──────────┐
-                    │  db (Postgres) │   │ meta     │  │ imgproxy │
-                    │  + pgvector    │   │(pg-meta) │  │(图片处理) │
-                    └────────────────┘   └──────────┘  └──────────┘
-                 ┌──────────┐  ┌──────────┐  ┌──────────┐
-                 │functions │  │supavisor │  │db-config │  ← Edge Functions(Deno)/连接池/配置
-                 └──────────┘  └──────────┘  └──────────┘
-                              └──── Studio (Next.js dashboard) ────┘
+                      ┌────────────────────────────────────┐
+   浏览器/客户端 →     │ api-gw  = Envoy v1.39.6 (容器 supabase-envoy)
+                      │  路径分流 / 限流 / key→JWT 翻译 / 头清洗
+                      │  网络别名: envoy + kong（兼容旧配置）
+                      └───┬──────┬──────┬──────┬──────────┘
+                          │      │      │      │
+                     ┌────▼─┐ ┌──▼────┐ ┌▼──────┐ ┌──▼──────┐
+                     │auth  │ │rest   │ │realtime│ │storage  │ ← 全部读写同一 Postgres
+                     │GoTrue│ │Postg- │ │Elixir  │ │S3 兼容  │
+                     └──────┘ │REST   │ └────────┘ └─────────┘
+                              └──┬────┘
+        ┌───────────┐  ┌────────▼───┐  ┌──────────┐  ┌──────────┐
+        │ functions │  │ db         │  │ meta     │  │ imgproxy │
+        │Deno Edge  │  │PostgreSQL  │  │pg-meta   │  │图片处理  │
+        └───────────┘  │+ pgvector  │  └──────────┘  └──────────┘
+                       └─────┬──────┘
+        ┌───────────┐  ┌────▼──────┐  ┌───────────┐  ┌───────────┐
+        │ supavisor │  │ db-config │  │deno-cache │  │ studio    │ ← Next.js 控制面
+        │ 连接池    │  │           │  │           │  │ (Top 目录)│
+        └───────────┘  └───────────┘  └───────────┘  └───────────┘
 ```
 
-`packages/` 关键内部包（本仓库内）：`pg-meta`（Postgres 元数据客户端）、`ui` / `ui-patterns`（dashboard 组件）、`ai-commands`、`generator`、`common`、`config`、`marketing`。
+**仓库顶层 apps/**：`studio`（dashboard）、`docs`、`kb`、`learn`、`www`、`design-system`、`ui-library`。`packages/`（约 1,077 文件）含 `pg-meta`、`ai-commands`、`generator`、`ui*`。
 
-## 💡 应用场景与启发（重点）
+**Envoy 配置落点**：`docker/volumes/api/envoy/envoy.yaml` + `cds.yaml` + `lds.template.yaml` + `docker-entrypoint.sh`（配置即代码，版本化，无插件运行时）。旧稿的 `kong.yml` 世界已不是默认。
 
-- **"别自建后端"的默认选项**：需要 Auth + 数据库 + 文件 + 实时 + 向量，又不想逐个接 SDK 时，Supabase 把这一整套拼图一次给齐，尤其适合 AI 应用（pgvector 直接当向量库）。
-- **RLS 作为单一权限真理**：把"谁能读/写哪行"下沉到数据库策略，比在十几个微服务里各写一遍鉴权更可靠、更易审计。做多租户/协作类产品时强烈建议借鉴。
-- **"开源组件拼装"的可替换架构**：每个能力都是独立开源项目，哪个不满意（如想换连接池、想换网关）可单独替换，没有全家桶绑架。自研平台时这是一种抗锁定、易演进的范本。
-- **自托管 = 生产等价**：docker 栈和云端同构，本地就能完整复现线上行为，CI/调试不再"线上才能测"。
+## 💡 应用场景与启发（重点章节）
 
-## 🧠 源码深度解读（3 个核心模块）
+**典型场景**：AI 应用后端（pgvector 直接当向量库）、中小团队"别自建后端"、多租户/SaaS（RLS 做数据隔离）、需要随时可迁移出云的项目。
 
-### 1) 网关与路由 — `docker/docker-compose.yml` 的 `api-gw` (Kong)
-所有客户端请求先到 Kong，再按路径分发到 auth/rest/realtime/storage：
+**四点真启发**：
+
+1. **权限下沉到数据库，用 RLS 当"单一权限真理"**。JWT 的 `sub`（用户 ID）经 PostgREST 映射进 SQL 上下文，`auth.uid()` 直接比对行 owner，绕过应用层也无效。代价是**策略写漏一行 = 数据越权**——所以要把 RLS 当代码审查，并用 `chatRlsPolicy` 这类工具辅助。
+2. **网关替换时的兼容工程值得抄**。Envoy 迁移同时做了四件事：服务名改 `api-gw` 但保留 `kong` 网络别名；端口优先读 `API_GW_HTTP_PORT`、回退 `KONG_HTTP_PORT`——旧 `.env` 继续可用；`docker-compose.envoy.yml` 变成一个 release cycle 的 no-op shim；Kong 改成 `sh run.sh config add kong` 可选覆盖。**这是"破坏性变更如何降低存量用户痛感"的范本**。
+3. **文档站分层的产品判断**：`/docs` 只放"Supabase 自己能决定的答案"（API 参考/限制/概念），`/kb` 放"依赖 scale、预算、现有栈、替代品的决策经验"；每个页面导出 `.md` 供 LLM 直接读。这对任何有 AI agent 用户的开发者产品都是可借鉴的信息架构。
+4. **自托管不等于一键**：十几个服务、Kong→Envoy 迁移、TLS 要自己接 Caddy/Nginx override、ANON_KEY 不能瞎编（必须用 JWT_SECRET 签）、SERVICE_ROLE_KEY 要当 root 密码——自托管的真实成本是运维认知，不是 docker compose 命令数。
+
+## 🧠 核心源码深度解读（真实配置/代码，非示例骨架）
+
+### §1 网关服务定义（`docker/docker-compose.yml:73-115`）
 
 ```yaml
-services:
-  api-gw:      # Kong：统一入口、路由、限流
-  auth:        # GoTrue：JWT + OAuth + RLS 用户
-  rest:        # PostgREST：把 Postgres 表自动暴露成 REST（带 RLS）
-  realtime:    # Elixir：基于 Postgres 逻辑复制的实时变更广播
-  storage:     # S3 兼容对象存储网关
-  db:          # Postgres（含 pgvector）
+api-gw:
+  container_name: supabase-envoy
+  image: envoyproxy/envoy:v1.39.6
+  networks:
+    default:
+      aliases: [envoy, kong]   # 内部仍引用 kong 主机名的配置也能解析
+  dns_opt: [ndots:1]           # 防止 Docker DNS 转发到宿主 DNS 时被 Envoy 拒约2分钟
+  healthcheck:
+    test: ["CMD-SHELL", "timeout 1 bash -c '</dev/tcp/127.0.0.1/8000'"]
+  ports:
+    - ${API_GW_HTTP_PORT:-${KONG_HTTP_PORT:-8000}}:8000/tcp  # 旧 .env 兼容
+  volumes:
+    - ./volumes/api/envoy/envoy.yaml:/etc/envoy/envoy.yaml:ro
+    - ./volumes/api/envoy/cds.yaml:/etc/envoy/cds.yaml:ro
+    - ./volumes/api/envoy/lds.template.yaml:/etc/envoy/lds.template.yaml:ro
+  environment:
+    ANON_KEY, SERVICE_ROLE_KEY, SUPABASE_PUBLISHABLE_KEY, SUPABASE_SECRET_KEY,
+    ANON_KEY_ASYMMETRIC, SERVICE_ROLE_KEY_ASYMMETRIC, SUPABASE_PUBLIC_URL, ...
 ```
 
-关键认知：**rest 服务就是 PostgREST**——你建表即自动获得 CRUD API，权限由 RLS 决定，不需要手写 controller。
+关键点：Envoy 默认**只监听明文 HTTP 8000**，Kong 的 8443 HTTPS listener 不再随默认栈提供（官方要求用 `docker-compose.caddy.yml`/`nginx.yml` override 终止 TLS，或 opt back to Kong）。`_ASYMMETRIC` 开关意味着新旧 key 体系可并存过渡。
 
-### 2) 权限模型 — Postgres Row Level Security
-Supabase 的"用户只能看自己的数据"不是应用层 if 判断，而是数据库策略：
+### §2 RLS 权限链路（真实机制，非"示意 SQL"）
 
-```sql
-create policy "用户只能读自己的 todo"
-  on todos for select
-  using (auth.uid() = user_id);   -- auth.uid() 来自 GoTrue 签发的 JWT
 ```
-
-JWT 中的 `sub`（用户 ID）直接进入 SQL 上下文，RLS 在数据库层强制生效，绕过应用层也无效。
-
-### 3) 客户端聚合 — `supabase-js`（独立仓库，本仓库引用）
-前端一个 client 串起所有能力，底层是各独立 SDK：
-
-```ts
-import { createClient } from "@supabase/supabase-js";
-const sb = createClient(URL, ANON_KEY);
-await sb.from("todos").select();          // → PostgREST
-await sb.auth.signInWithOAuth({provider}); // → GoTrue
-await sb.channel("room").on("broadcast").subscribe(); // → Realtime
+用户登录 → auth(GoTrue) 签发带 sub 的 JWT
+→ 客户端把 JWT 放 header → api-gw(Envoy) 按路径分流 /rest/v1 → PostgREST
+→ PostgREST 验签 + 把 claims 映射成 request.jwt.claims 角色上下文
+→ SQL 到 Postgres，RLS 用 auth.uid() 比对行 owner 字段，不匹配即过滤
 ```
+所以 `supabase-js` 的一句 `.from('todos').select()`，落到底是一条**带角色上下文的 SQL**——权限在数据库层判定，不在应用层 `if`。这是整个平台最核心的设计，也是最大的单点风险。
 
-`supabase-js` 本身很薄，真正的逻辑在 `postgrest-js / auth-js / realtime-js / storage-js`，职责清晰、可单独测试。
+### §3 `/kb` 的知识分层（`apps/kb/README.md`）
 
-## 🌐 全网口碑画像
+四个内容集合：`src/content/guides/`（手写决策指南）、`src/content/faqs/`、`src/data/community-guides.json`、`src/content/troubleshooting/`（构建时从私有 repo 拉取）。构建时每页导出纯 `.md`，`Accept: text/markdown` 直接返回；搜索走 `api/search/`，用 `pnpm search:ingest` 建索引。边界规则明确写进 README：`/kb` 拥有"应用决策与经验"，`/docs` 拥有"产品真相"。
 
-- **正面**：开源 Firebase 替代的事实标准；pgvector 让它在 AI 浪潮里吃尽红利（大量 AI 原型/产品直接拿它当后端）；文档与 DX 口碑极好；自托管社区活跃。
-- **中性/风险**：完整自托管对运维要求不低（十几个服务、Kong/RLS/Supavisor 都要懂）；部分高级能力（如 Realtime 大规模、Auth 复杂流）调优有门槛；云端版存在"Supabase 特有功能"带来的轻度绑定（但底层 Postgres 永远可导出，跑路成本远低于 Firebase）。
-- **与 Firebase 对比口碑**：开发者普遍偏好 Supabase 的"SQL 可控 + 开源 + 可自托管"，但 Firebase 在"零后端心智 + 谷歌生态"上仍占优。
+## 📐 架构决策与设计哲学
 
-> 数据来源：GitHub 元数据（108k⭐、13k fork、Apache-2.0、每日 push）、`docker-compose.yml` 服务矩阵真实抓取、`packages/` 结构、公开社区长期反馈。未编造具体评测数字。
+- **"工具存在且许可证合适就用，否则自己造并开源"**（README 原话）：MIT/Apache-2.0 等价许可优先，因此形成"拼装式"架构。
+- **网关选择看上游活性而非惯性**：官方 changelog 直说 Kong OSS 一年没功能推进、3.10 取消免费模式，是迁移的直接动因。
+- **breaking change 有明确受影响清单**：依赖 Kong 8443 HTTPS、自定义 `kong.yml`、按容器名引用网关的脚本——官方逐条列出并给迁移路径，不模糊处理。
+- **文档为 AI 消费而设计**：`.md` 直出早于多数竞品。
+
+## 🌐 全网口碑画像（真实来源）
+
+> 数字/评价均标注来源；厂商自评与独立来源分开。
+
+**① 官方 changelog（一手，`supabase.com/changelog`）**：《Self-hosted Supabase: Envoy becomes the default API gateway (breaking change)》给出完整变更表——Envoy 默认、Kong opt-in、`api-gw`/`supabase-envoy` 命名、`API_GW_HTTP_PORT`、no-op shim、以及"为什么"（Kong OSS 停更）。[来源](https://supabase.com/changelog/48048-self-hosted-supabase-envoy-becomes-the-default-api-gateway-b)
+
+**② 独立深度拆解（王若风技术博客, 2026-09）**：《拆开 108K Star 的 supabase 仓库，里面一行数据库代码都没有》——详述 JWT+RLS 全链路、Envoy 接棒但网络别名没删干净的迁移史；特别点出 `packages/ai-commands` 的 `chatRlsPolicy`："一个 2019 年立项的数据库工具，把用 LLM 补齐权限策略这种容易写错的东西做进了产品层，这个细节比任何 AI 战略口号都更能说明态度"。[来源](https://wangruofeng007.com/blog/2026-09/supabase-monorepo-deep-dive)
+
+**③ 自托管实践指南（SSD Nodes, 2026）**：强调 ANON_KEY/SERVICE_ROLE_KEY 必须用 JWT_SECRET 签、不能自造；SERVICE_ROLE_KEY 要按 root 密码对待（完全绕过 RLS）；SITE_URL/API_EXTERNAL_URL 需带 `/auth/v1`，否则用户被导向 localhost；未识别 key 在默认 Envoy 下返回 401 Unauthorized（Kong override 返回不同文案，2026-03 前 Kong 2.8 又是第三种）——**自托管最常见的失败原因是改了 JWT_SECRET 却留着 demo key**。[来源](https://www.ssdnodes.com/learn/lang/zh-hans/self-host-supabase)
+
+**④ 官方 changelog 其他 2026 信号**：Realtime schema 全面锁定禁止修改、supabase-js 2027-01-31 起要求 TypeScript 5.0+、临时 token 数据库访问（Feature Preview，按角色限权最长 90 天）、`$500M Series F`（GIC 领投）、Auth passkeys beta、Multigres 0.1 alpha。[来源](https://supabase.com/changelog)
+
+**既有认知（正面/风险）**：开源 Firebase 替代的事实标准、文档与 DX 口碑极佳、pgvector 吃尽 AI 红利；风险是完整自托管运维重、云端"Supabase 特有功能"轻度绑定（但底层 Postgres 永远可导出，跑路成本远低于 Firebase）。
 
 ## ⚔️ 竞品对比
 
 | 方案 | 内核 | 优势 | 风险/短板 |
 |---|---|---|---|
-| **Supabase** | Postgres | 开源、SQL 可控、可自托管、pgvector/AI 原生 | 自托管运维重、部分功能 Supabase 绑定 |
-| **Firebase** | 私有 NoSQL + 专有服务 | 零后端心智、谷歌生态、实时强 | 闭源、NoSQL 锁定、导出难、成本不可控 |
-| **Appwrite** | 自有服务 | 轻量、容器友好、API 清晰 | 生态/规模不如 Supabase、SQL 非核心 |
-| **PocketBase** | SQLite 内嵌 | 单文件、极简、自带 UI | 不适合大规模分布式、生态小 |
-| **Nhost** | Postgres（同路线） | 也是 PG + GraphQL | 规模/社区远小于 Supabase |
+| **Supabase** | Postgres | 开源、SQL 可控、可自托管、pgvector/AI 原生、key 非对称化 | 自托管运维重（Envoy/TLS/RLS）、RLS 写漏即越权 |
+| **Firebase** | 私有 NoSQL | 零后端心智、谷歌生态 | 闭源锁定、导出难、成本不可控 |
+| **Appwrite** | 自有服务 | 轻量、容器友好 | 生态小、SQL 非核心 |
+| **PocketBase** | SQLite 内嵌 | 单文件、自带 UI | 不适合大规模分布式 |
+| **Nhost** | Postgres + GraphQL | 同路线 | 规模/社区远小 |
 
 ## 🎯 核心研判
 
-- **采用建议**：AI 应用 / 中小团队后端 / 需要快速上线且保留"随时裸奔"能力的项目 → Supabase 是首选；纯前端无 SQL 意愿且深度谷歌生态 → 考虑 Firebase。
-- **最大风险**：自托管不是"一条命令"，RLS 写错 = 数据裸奔，务必把权限策略当代码审查；云端高级功能会带来轻度绑定，关键数据保持可导出。
-- **借鉴价值**：① RLS 作为单一权限真理；② 开源组件拼装抗锁定；③ 自托管与生产同构。这三点对任何后端平台设计都成立。
-- **一句话**：Supabase 的护城河不是技术多新，而是"把 Postgres 之上成熟的开源组件，拼装成开发者体验极佳、且永远可跑路的后端平台"。
+- **采用建议**：AI 应用/中小团队后端/要保留"随时裸奔"能力 → Supabase 首选；纯前端无 SQL 意愿且深度谷歌生态 → Firebase。
+- **最大风险从"绑定"转到"配置正确性"**：Envoy 迁移后，TLS 需自己接、RLS 策略写漏就裸奔、JWT_SECRET 与 key 必须一致——平台把灵活性给了你，也把责任给了你。
+- **借鉴价值**：① RLS 单一权限真理；② 网关替换的兼容工程（别名/端口回退/shim/受影响清单）；③ 文档按"产品真相 vs 应用决策"分层并输出 LLM 可读 Markdown。
+- **一句话**：Supabase 的护城河不是技术多新，而是"把 Postgres 之上成熟的开源组件，拼装成体验极佳、永远可跑路、且现在连网关都自己可控的后端平台"。
 
 ## 📂 关键文件路径速查
 
-- `docker/docker-compose.yml` — 完整自托管服务矩阵（架构总图）
-- `studio/` — Next.js 控制面（dashboard）
-- `packages/pg-meta/` — Postgres 元数据客户端
-- `packages/ui` `packages/ui-patterns` — dashboard 组件库
-- `packages/ai-commands` `packages/generator` — AI / 代码生成工具
-- 客户端 SDK（独立仓库，被本平台引用）：`supabase/js`、`supabase/auth-js`、`supabase/realtime-js`、`supabase/storage-js`、`supabase/postgrest-js`
+| 路径 | 说明 |
+|---|---|
+| `docker/docker-compose.yml` | 12 服务矩阵；`api-gw` 段定义 Envoy 容器/别名/端口/key 环境变量 |
+| `docker/volumes/api/envoy/{envoy.yaml,cds.yaml,lds.template.yaml}` | 网关路由/ACL/监听配置（配置即代码） |
+| `docker/docker-compose.{kong,caddy,nginx}.yml` | Kong 回退 / TLS 终止 override |
+| `docker/README.md` | 网关切换与迁移说明 |
+| `apps/studio/` | Next.js 控制面 |
+| `apps/kb/` | 知识库（Astro，`.md` 直出，分层内容） |
+| `apps/docs/`、`apps/learn/`、`apps/www/` | 产品文档/学习/官网 |
+| `packages/pg-meta/` | Postgres 元数据客户端 |
+| `packages/ai-commands/` | AI 能力包（`chatRlsPolicy` 生成 RLS 策略，edge 子路径流式） |
+| `supabase/`（CLI 相关） | `run.sh config add kong`、secrets 等运维入口 |
 
-## 🧪 研究方法与数据来源
+## 🔗 参考来源
 
-- GitHub API 元数据（stars/forks/license/pushed_at/open_issues/topics 含 postgres/postgrest/realtime/pgvector）
-- `docker/docker-compose.yml` 服务矩阵真实抓取（studio/api-gw/auth/rest/realtime/storage/imgproxy/meta/functions/db/supavisor/db-config/deno-cache）
-- `packages/` 目录结构真实抓取
-- 公开社区长期反馈（非编造评测数字）
+- [https://github.com/supabase/supabase](https://github.com/supabase/supabase) （仓库、compose 与 apps/kb 源码，抓取 2026-12-11）
+- [https://supabase.com/changelog/48048-self-hosted-supabase-envoy-becomes-the-default-api-gateway-b](https://supabase.com/changelog/48048-self-hosted-supabase-envoy-becomes-the-default-api-gateway-b) （官方 Envoy 迁移 changelog）
+- [https://supabase.com/changelog](https://supabase.com/changelog) （2026 产品变更与治理信号）
+- [https://wangruofeng007.com/blog/2026-09/supabase-monorepo-deep-dive](https://wangruofeng007.com/blog/2026-09/supabase-monorepo-deep-dive) （独立架构拆解）
+- [https://www.ssdnodes.com/learn/lang/zh-hans/self-host-supabase](https://www.ssdnodes.com/learn/lang/zh-hans/self-host-supabase) （自托管实践常见坑）
